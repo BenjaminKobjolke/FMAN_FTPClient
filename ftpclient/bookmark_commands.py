@@ -1,104 +1,134 @@
-from urllib.parse import urlparse
+"""Commands for opening, adding, editing and removing FTP bookmarks."""
+from urllib.parse import unquote, urlparse
 
 from fman import (
     DirectoryPaneCommand, NO, YES, load_json, save_json, show_alert,
-    show_prompt, show_quicksearch,
+    show_quicksearch,
 )
 
-from .bookmarks import bookmark_targets, save_bookmark
+from .bookmarks import (
+    has_stored_password, resolve_bookmark, save_connection,
+    settings_from_bookmark,
+)
 from .command_utils import goto_ftp, matching_items
+from .connection_options import ConnectionOptions, load_options
+from .connection_test import ConnectionSettings
 from .connections import is_ftp
+from .ftp_session import DEFAULT_PORTS, format_base_url
+
+
+BOOKMARKS_FILE = 'FTP Bookmarks.json'
+NEW_BOOKMARK_TITLE = 'New FTP bookmark'
+EDIT_BOOKMARK_TITLE = 'Edit FTP bookmark'
+OVERWRITE_BOOKMARK_MESSAGE = 'A bookmark with this name already exists. Overwrite it?'
+DEFAULT_BOOKMARK_PROTOCOL = 'ftp'
+DEFAULT_BOOKMARK_PORT = 21
+
+
+def _bookmark_items(query):
+    """Yield matching bookmark names for commands that select one."""
+    bookmarks = load_json(BOOKMARKS_FILE, default={})
+    yield from matching_items(sorted(bookmarks.keys()), query.lower())
 
 
 class OpenFtpBookmark(DirectoryPaneCommand):
     def __call__(self):
-        result = show_quicksearch(self._get_items)
+        result = show_quicksearch(_bookmark_items)
         if result and result[1]:
-            # Fetch bookmarks to connect to the default path
-            bookmarks = \
-                load_json('FTP Bookmarks.json', default={})
+            bookmarks = load_json(BOOKMARKS_FILE, default={})
             bookmark = bookmarks[result[1]]
             url = urlparse(result[1])._replace(path=bookmark[1]).geturl()
             goto_ftp(self.pane, url)
 
-    def _get_items(self, query):
-        bookmarks = \
-            load_json('FTP Bookmarks.json', default={})
-
-        yield from matching_items(sorted(bookmarks.keys()), query)
-
 
 class AddFtpBookmark(DirectoryPaneCommand):
     def __call__(self):
-        url = self.pane.get_path()
-        if not is_ftp(url):
-            url = (
-                'ftp[s]://user[:password]@ftp.host[:port]/some_dir '
-                'or sftp://user@host[:port]/some_dir')
+        from .bookmark_dialog import show_bookmark_dialog
 
-        url, ok = show_prompt(
-            'New FTP/SFTP bookmark, please enter the URL', default=url)
-
-        if not (url and ok):
-            return
-        if not is_ftp(url):
-            show_alert(
-                'URL must include any of the following schemes: '
-                'ftp://, ftps://, sftp://')
+        initial = self._initial_settings(self.pane.get_path())
+        result = show_bookmark_dialog(initial, NEW_BOOKMARK_TITLE, False)
+        if result is None:
             return
 
-        # XXX URL is split in `(base, path)` to allow setting a default path
-        u = urlparse(url)
-        base = alias = u._replace(path='').geturl()
-        path = u.path
+        bookmarks = load_json(BOOKMARKS_FILE, default={})
+        if result.alias() in bookmarks:
+            choice = show_alert(
+                OVERWRITE_BOOKMARK_MESSAGE,
+                buttons=YES | NO,
+                default_button=NO,
+            )
+            if choice != YES:
+                return
+        save_connection(result, None)
 
-        bookmarks = bookmark_targets()
-        if base in bookmarks:
-            # XXX if base URL points to an alias, resolve to an existing URL
-            base = bookmarks[base]
+    @staticmethod
+    def _initial_settings(path):
+        if not is_ftp(path):
+            return ConnectionSettings(
+                protocol=DEFAULT_BOOKMARK_PROTOCOL,
+                host='',
+                port=DEFAULT_BOOKMARK_PORT,
+                user='',
+                password='',
+                remote_path='/',
+                name='',
+                web_url='',
+                save_password=True,
+                options=ConnectionOptions(),
+            )
 
-        if path and path.strip('/'):
-            alias += '-'.join(path.split('/'))
-        alias, ok = show_prompt(
-            'Please enter an alias (will override aliases with the same name)',
-            default=alias)
+        parsed = resolve_bookmark(path)
+        protocol = parsed.scheme
+        user = unquote(parsed.username or '')
+        host = parsed.hostname or ''
+        port = parsed.port or DEFAULT_PORTS.get(protocol, DEFAULT_BOOKMARK_PORT)
+        base_url = format_base_url(protocol + '://', user, host, port)
+        return ConnectionSettings(
+            protocol=protocol,
+            host=host,
+            port=port,
+            user=user,
+            password='',
+            remote_path=parsed.path or '/',
+            name=host,
+            web_url='',
+            save_password=True,
+            options=load_options(base_url),
+        )
 
-        if not (alias and ok):
+
+class EditFtpBookmark(DirectoryPaneCommand):
+    command_name = 'edit_ftp_bookmark'
+
+    def __call__(self):
+        from .bookmark_dialog import show_bookmark_dialog
+
+        result = show_quicksearch(_bookmark_items)
+        if not result or not result[1]:
             return
-        alias_scheme = urlparse(alias).scheme
-        base_scheme = urlparse(base).scheme
-        if not alias_scheme:
-            alias = base_scheme + '://' + alias
-        elif alias_scheme != base_scheme:
-            show_alert('Bookmark alias must use the same scheme as its URL')
-            return
-        if urlparse(alias).path:
-            show_alert('Aliases should not include path information')
-            return
 
-        save_bookmark(alias, base, path)
+        old_alias = result[1]
+        settings = settings_from_bookmark(old_alias)
+        updated = show_bookmark_dialog(
+            settings, EDIT_BOOKMARK_TITLE, has_stored_password(settings))
+        if updated is not None:
+            save_connection(updated, old_alias)
 
 
 class RemoveFtpBookmark(DirectoryPaneCommand):
     def __call__(self):
-        result = show_quicksearch(self._get_items)
+        result = show_quicksearch(_bookmark_items)
         if result and result[1]:
             choice = show_alert(
                 'Are you sure you want to delete "%s"' % (result[1],),
                 buttons=YES | NO,
-                default_button=NO
+                default_button=NO,
             )
             if choice == YES:
-                bookmarks = \
-                    load_json('FTP Bookmarks.json', default={}, save_on_quit=True)
+                bookmarks = load_json(
+                    BOOKMARKS_FILE, default={}, save_on_quit=True)
                 bookmarks.pop(result[1], None)
-                save_json('FTP Bookmarks.json')
-
-    def _get_items(self, query):
-        bookmarks = \
-            load_json('FTP Bookmarks.json', default={})
-
-        yield from matching_items(sorted(bookmarks.keys()), query)
+                save_json(BOOKMARKS_FILE)
 
 
 class OpenFtpHistory(DirectoryPaneCommand):
@@ -108,9 +138,7 @@ class OpenFtpHistory(DirectoryPaneCommand):
             goto_ftp(self.pane, result[1])
 
     def _get_items(self, query):
-        bookmarks = \
-            load_json('FTP History.json', default={})
-
+        bookmarks = load_json('FTP History.json', default={})
         names = (item for item, _ in sorted(
             bookmarks.items(), key=lambda entry: entry[1], reverse=True))
-        yield from matching_items(names, query)
+        yield from matching_items(names, query.lower())

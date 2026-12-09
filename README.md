@@ -8,7 +8,8 @@ A [fman++](https://fman.io/) FTP and SFTP client. FTP support uses the powerful 
 
 - **Edit remote file** (F4 / Enter): Open an FTP or SFTP file in the configured editor or default app. Each save uploads automatically and shows its progress in front of the “Done editing” dialog; click OK when finished.
 - **Open ftp location** (`open_ftp_location`): Connect to an FTP, FTPS or SFTP server using its URL.
-- **Add ftp bookmark** (`add_ftp_bookmark`): Bookmark the current or a custom FTP/SFTP URL.
+- **Add ftp bookmark** (`add_ftp_bookmark`): Open a connection form to save an FTP, FTPS or SFTP bookmark, with a connection test and optional saved password.
+- **Edit ftp bookmark** (`edit_ftp_bookmark`): Open the same connection form for a saved bookmark, including its connection options and web URL.
 - **Import FTP accounts** (`import_ftp_accounts`): Import saved sites from WinSCP, FileZilla or NppFTP as FTP/SFTP bookmarks.
 - **Open ftp bookmark** (`open_ftp_bookmark`): Open a bookmarked FTP/SFTP URL.
 - **Remove ftp bookmark** (`remove_ftp_bookmark`): Remove a bookmarked URL.
@@ -84,7 +85,8 @@ This plugin includes several optimizations for better remote file access perform
 ## Saved passwords and host keys
 
 - SSH keys and Pageant/SSH agent logins are tried automatically, without asking for a password.
-- FTP and SFTP connections read saved passwords from Windows Credential Manager. Passwords imported from WinSCP, FileZilla and NppFTP are saved there, so imported FTP sites connect without asking for a password. A password included in a URL is used for that connection and is not saved. Avoid putting passwords in URLs or bookmarks because URLs can expose them as plain text.
+- FTP and SFTP connections read saved passwords from Windows Credential Manager. Passwords imported from WinSCP, FileZilla and NppFTP are saved there, so imported FTP sites connect without asking for a password. The bookmark dialog can save a password there too; bookmark URLs contain no password. A password included in a connection URL is used for that connection and is not saved. Avoid putting passwords in URLs because URLs can expose them as plain text.
+- Per-server passive mode, connection timeout and SFTP private-key file are saved in `FTP Connection Options.json`, keyed by the password-free server address. Servers without an entry use the default passive mode and timeout and automatic SSH key discovery.
 - Server keys are checked against `~/.ssh/known_hosts`. The first connection shows the server's SHA256 fingerprint and asks whether to trust it. Accepting appends the key to `known_hosts`; a changed key is rejected until that file is corrected.
 - `~/.ssh/config` aliases and `IdentityFile` entries are not read. Paramiko searches the standard `~/.ssh/id_*` keys and uses available SSH agents.
 - Paramiko and its pinned dependencies are vendored under `ftpclient/vendor-sftp/`: Paramiko 5.1.0, cryptography 50.0.2, bcrypt 5.0.0, PyNaCl 1.6.2, cffi 2.1.1, pycparser 3.12 and invoke 3.0.3. `tools/vendor_sftp_deps.bat` downloads the pinned Windows wheels to reproduce that folder when updating the bundled packages.

@@ -18,6 +18,7 @@ from .transfers import TransferSequence
 from .command_utils import goto_ftp, matching_items
 from .bookmark_commands import \
     AddFtpBookmark as AddFtpBookmark, \
+    EditFtpBookmark as EditFtpBookmark, \
     OpenFtpBookmark as OpenFtpBookmark, \
     OpenFtpHistory as OpenFtpHistory, \
     RemoveFtpBookmark as RemoveFtpBookmark

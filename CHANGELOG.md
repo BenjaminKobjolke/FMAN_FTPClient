@@ -2,6 +2,7 @@
 
 Features:
 
+- Add and edit FTP, FTPS and SFTP bookmarks with a connection form, a Test button, per-server passive mode, timeout and SFTP key-file settings, and optional password storage in Windows Credential Manager.
 - Run `.fppq` transfer queue files from the command palette, with FTP/SFTP connection selection, relative path handling and an option to delete the queue after every transfer succeeds.
 - Copies and moves between FTP, FTPS or SFTP and archives, phones or other plugins stream through fman++'s `FileSystem.open()` fallback; needs an fman++ build with `FileSystem.open()` (#14883). Failed or cancelled writes remove partial remote files.
 - The upload progress window for a saved edited file opens in front of the editing alert; needs an fman++ build with tool window support.

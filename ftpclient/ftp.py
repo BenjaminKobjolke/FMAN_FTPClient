@@ -5,6 +5,7 @@ from typing import BinaryIO, Callable
 from urllib.parse import unquote
 
 from .bookmarks import resolve_bookmark
+from .connection_options import load_options
 from .ftp_session import (
     DEFAULT_PORTS, FtpConnectionError, close_finished_children, close_host,
     format_base_url, is_connection_limit_error,
@@ -132,7 +133,8 @@ class FtpWrapper():
     def _open_host(self):
         """Open an FTP host for this wrapper."""
         return open_ftp_host(
-            self._scheme, self._host, self._port, self._user, self._passwd)
+            self._scheme, self._host, self._port, self._user, self._passwd,
+            load_options(self._get_base_url()))
 
     def _release(self):
         # Call holding __pool_lock.

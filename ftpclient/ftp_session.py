@@ -1,9 +1,14 @@
 """FTP sessions and host helpers the connection pool builds on."""
 import ftplib
+from functools import partial
 import os
 import sys
+from typing import TYPE_CHECKING
 
 from . import credentials
+
+if TYPE_CHECKING:
+    from .connection_options import ConnectionOptions
 
 try:
     import ftputil
@@ -35,16 +40,24 @@ DEFAULT_PORTS: dict[str, int] = {'ftp': 21, 'ftps': 21, 'sftp': 22}
 
 
 class FtpSession(ftplib.FTP):
-    def __init__(self, host, port, user, password):
-        super().__init__(timeout=SOCKET_TIMEOUT_SECS)
+    def __init__(
+        self, host, port, user, password,
+        timeout=SOCKET_TIMEOUT_SECS, passive=True,
+    ):
+        super().__init__(timeout=timeout)
         self.connect(host, port)
+        self.set_pasv(passive)
         self.login(user, password)
 
 
 class FtpTlsSession(ftplib.FTP_TLS):
-    def __init__(self, host, port, user, password):
-        super().__init__(timeout=SOCKET_TIMEOUT_SECS)
+    def __init__(
+        self, host, port, user, password,
+        timeout=SOCKET_TIMEOUT_SECS, passive=True,
+    ):
+        super().__init__(timeout=timeout)
         self.connect(host, port)
+        self.set_pasv(passive)
         self.login(user, password)
         self.prot_p()
 
@@ -55,9 +68,14 @@ def format_base_url(scheme: str, user: str, host: str, port: int) -> str:
     return '%s%s%s:%d' % (scheme, user_info, host, port)
 
 
-def open_ftp_host(scheme, host, port, user, url_password):
+def open_ftp_host(
+    scheme: str, host: str, port: int, user: str, url_password: str,
+    options: 'ConnectionOptions',
+):
     """Create an FTPHost and configure its listing and cache behavior."""
-    session_factory = FtpTlsSession if scheme == 'ftps://' else FtpSession
+    session_class = FtpTlsSession if scheme == 'ftps://' else FtpSession
+    session_factory = partial(
+        session_class, timeout=options.timeout, passive=options.passive)
     try:
         password = url_password or credentials.read_password(
             credentials.credential_target(

@@ -18,6 +18,7 @@ except ImportError:
 from PyQt5.QtWidgets import QDialog, QInputDialog, QLineEdit
 
 from . import credentials
+from .connection_options import ConnectionOptions, load_options
 from .ftp import FtpWrapper
 from .ftp_session import FtpConnectionError
 from .sftp_host import SftpHost
@@ -94,6 +95,30 @@ class _TrustUnknownHost(paramiko.MissingHostKeyPolicy):
         client.get_host_keys().add(hostname, key.get_name(), key)
 
 
+def _new_sftp_client(host, port, known_hosts_path):
+    """Create an SSH client with the plugin's host-key confirmation policy."""
+    client = paramiko.SSHClient()
+    if os.path.exists(known_hosts_path):
+        client.load_host_keys(known_hosts_path)
+    else:
+        client._host_keys = paramiko.HostKeys()
+    client.set_missing_host_key_policy(
+        _TrustUnknownHost(host, port, known_hosts_path))
+    return client
+
+
+def _connect_kwargs(options: ConnectionOptions) -> dict[str, object]:
+    """Build Paramiko options from the per-server settings."""
+    return {
+        'key_filename': options.key_file or None,
+        'allow_agent': True,
+        'look_for_keys': True,
+        'timeout': options.timeout,
+        'banner_timeout': options.timeout,
+        'auth_timeout': options.timeout,
+    }
+
+
 class SftpWrapper(FtpWrapper):
     """Use an SFTP host while retaining the shared FTP connection pool."""
     _login_locks = {}
@@ -110,15 +135,9 @@ class SftpWrapper(FtpWrapper):
             return self._login()
 
     def _login(self):
-        client = paramiko.SSHClient()
+        options = load_options(self._get_base_url())
         known_hosts_path = _known_hosts_path()
-        if os.path.exists(known_hosts_path):
-            client.load_host_keys(known_hosts_path)
-        else:
-            client._host_keys = paramiko.HostKeys()
-
-        client.set_missing_host_key_policy(
-            _TrustUnknownHost(self._host, self._port, known_hosts_path))
+        client = _new_sftp_client(self._host, self._port, known_hosts_path)
         target = credentials.credential_target(self._get_base_url())
         supplied_password = self._passwd or None
         stored_password = None if supplied_password else \
@@ -130,8 +149,7 @@ class SftpWrapper(FtpWrapper):
             try:
                 client.connect(
                     self._host, port=self._port, username=self._user or None,
-                    password=password, allow_agent=True, look_for_keys=True,
-                    timeout=30, banner_timeout=30, auth_timeout=30)
+                    password=password, **_connect_kwargs(options))
                 host = SftpHost(client)
                 if prompted:
                     credentials.save_password(target, password)
@@ -157,7 +175,8 @@ class SftpWrapper(FtpWrapper):
                     credentials.delete_password(target)
                     stored_password = None
                     password = None
-                    client = self._new_client(known_hosts_path)
+                    client = _new_sftp_client(
+                        self._host, self._port, known_hosts_path)
                     continue
                 if supplied_password:
                     raise self._connection_error(error) from error
@@ -169,20 +188,11 @@ class SftpWrapper(FtpWrapper):
                         'SFTP connection cancelled for %s:%d' % (
                             self._host, self._port)) from error
                 prompted = True
-                client = self._new_client(known_hosts_path)
+                client = _new_sftp_client(
+                    self._host, self._port, known_hosts_path)
             except Exception as error:
                 client.close()
                 raise self._connection_error(error) from error
-
-    def _new_client(self, known_hosts_path):
-        client = paramiko.SSHClient()
-        if os.path.exists(known_hosts_path):
-            client.load_host_keys(known_hosts_path)
-        else:
-            client._host_keys = paramiko.HostKeys()
-        client.set_missing_host_key_policy(
-            _TrustUnknownHost(self._host, self._port, known_hosts_path))
-        return client
 
     def _connection_error(self, error):
         reason = str(error).splitlines()[0] if str(error) else repr(error)
