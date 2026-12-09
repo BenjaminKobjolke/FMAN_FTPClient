@@ -16,6 +16,7 @@ fman = types.ModuleType('fman')
 fman.__path__ = []
 fman.load_json = lambda name, default=None, save_on_quit=False: \
     {} if default is None else default
+fman.save_json = lambda *args, **kwargs: None
 fman.show_status_message = lambda *a, **kw: None
 fman.Task = object
 fman.submit_task = lambda task: None

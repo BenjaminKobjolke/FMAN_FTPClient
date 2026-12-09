@@ -13,6 +13,7 @@ def load_ftp_module(test_directory: str) -> ModuleType:
     fake_fman.__path__ = []
     fake_fman.load_json = lambda name, default=None, save_on_quit=False: \
         {} if default is None else default
+    fake_fman.save_json = lambda *args, **kwargs: None
     sys.modules['fman'] = fake_fman
 
     package = types.ModuleType('ftpclient')
@@ -83,6 +84,7 @@ def load_filesystems(
     fake_fman.__path__ = []
     fake_fman.load_json = lambda name, default=None, save_on_quit=False: \
         {} if default is None else default
+    fake_fman.save_json = lambda *args, **kwargs: None
     fake_fman.show_status_message = lambda *args, **kwargs: None
     fake_fman.Task = task_type
     fake_fman.submit_task = lambda task: None

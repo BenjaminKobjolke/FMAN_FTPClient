@@ -62,6 +62,7 @@ fman.fs = types.SimpleNamespace(
     makedirs=lambda *args, **kwargs: None)
 fman.load_json = lambda name, default=None, save_on_quit=False: \
     {} if default is None else default
+fman.save_json = lambda name: None
 fman.show_status_message = lambda *args, **kwargs: None
 fman.submit_task = lambda *args, **kwargs: None
 sys.modules['fman'] = fman

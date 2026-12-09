@@ -44,6 +44,7 @@ fman.submit_task = lambda task: task()
 fman.show_status_message = lambda *args, **kwargs: None
 fman.load_json = lambda name, default=None, save_on_quit=False: \
     {} if default is None else default
+fman.save_json = lambda *args, **kwargs: None
 fs = types.ModuleType('fman.fs')
 fs.FileSystem = FileSystem
 fs.Column = type('Column', (), {})

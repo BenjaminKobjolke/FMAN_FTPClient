@@ -15,6 +15,8 @@ def install_fman_modules(
     url.splitscheme = lambda value: (
         value[:value.index('://') + 3], value[value.index('://') + 3:])
     fman.fs = fs
+    if not hasattr(fman, 'save_json'):
+        fman.save_json = lambda *args, **kwargs: None
     if not hasattr(fs, 'Column'):
         fs.Column = type('Column', (), {})
     if not hasattr(fs, 'query'):

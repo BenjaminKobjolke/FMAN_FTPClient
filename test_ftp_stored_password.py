@@ -8,6 +8,7 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 fman = types.ModuleType('fman')
 fman.load_json = lambda *args, **kwargs: {}
+fman.save_json = lambda *args, **kwargs: None
 sys.modules['fman'] = fman
 package = types.ModuleType('ftpclient')
 package.__path__ = [os.path.join(HERE, 'ftpclient')]
