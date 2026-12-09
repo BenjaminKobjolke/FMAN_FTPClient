@@ -143,11 +143,11 @@ class _BookmarkDialog(QDialog):
         self._update_protocol_controls()
 
     def _protocol_changed(self, label: str) -> None:
-        old_scheme = PROTOCOL_SCHEMES[self._previous_protocol]
+        old_scheme = self._previous_protocol
         old_default = DEFAULT_PORTS[old_scheme]
         if self.port.value() == old_default:
             self.port.setValue(DEFAULT_PORTS[PROTOCOL_SCHEMES[label]])
-        self._previous_protocol = label
+        self._previous_protocol = PROTOCOL_SCHEMES[label]
         self._update_protocol_controls()
 
     def _update_protocol_controls(self) -> None:

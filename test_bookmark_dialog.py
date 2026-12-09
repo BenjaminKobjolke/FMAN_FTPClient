@@ -33,6 +33,7 @@ package.__path__ = [os.path.join(HERE, 'ftpclient')]
 sys.modules['ftpclient'] = package
 
 qt_widgets = importlib.import_module('PyQt5.QtWidgets')
+qt_core = importlib.import_module('PyQt5.QtCore')
 
 app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
 dialog_module = importlib.import_module('ftpclient.bookmark_dialog')
@@ -46,19 +47,19 @@ def _widget(dialog, name, widget_type):
     return widget
 
 
-def _run_dialog(initial, edit, has_stored_password, action):
-    original_exec = qt_widgets.QDialog.exec_
-
-    def fake_exec(dialog):
+def _run_dialog(initial, has_stored_password, action):
+    def interact_with_dialog():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            qt_core.QTimer.singleShot(0, interact_with_dialog)
+            return
         action(dialog)
-        return qt_widgets.QDialog.Accepted if edit else qt_widgets.QDialog.Rejected
+        if dialog.isVisible():
+            dialog.reject()
 
-    qt_widgets.QDialog.exec_ = fake_exec
-    try:
-        return dialog_module.show_bookmark_dialog(
-            initial, 'Bookmark', has_stored_password)
-    finally:
-        qt_widgets.QDialog.exec_ = original_exec
+    qt_core.QTimer.singleShot(0, interact_with_dialog)
+    return dialog_module.show_bookmark_dialog(
+        initial, 'Bookmark', has_stored_password)
 
 
 def test_save_returns_edited_settings_and_keeps_empty_saved_password():
@@ -76,7 +77,7 @@ def test_save_returns_edited_settings_and_keeps_empty_saved_password():
         _widget(dialog, 'bookmark_save_password', qt_widgets.QCheckBox).setChecked(True)
         _widget(dialog, 'bookmark_save_button', qt_widgets.QPushButton).click()
 
-    result = _run_dialog(initial, True, True, edit)
+    result = _run_dialog(initial, True, edit)
     assert result is not None
     assert result.name == 'New_name'
     assert result.host == 'ftp.example'
@@ -113,7 +114,7 @@ def test_protocol_switch_updates_default_port_and_option_controls():
         observed['ftps_passive_enabled'] = passive.isEnabled()
         observed['ftps_key_browse_enabled'] = key_file_browse.isEnabled()
 
-    _run_dialog(initial, False, False, inspect)
+    _run_dialog(initial, False, inspect)
     assert observed == {
         'sftp_port': 22,
         'sftp_passive_enabled': False,
@@ -151,7 +152,7 @@ def test_test_button_runs_connection_check_and_shows_result():
             time.sleep(0.01)
 
     try:
-        _run_dialog(initial, False, False, inspect)
+        _run_dialog(initial, False, inspect)
     finally:
         dialog_module.test_connection = original_test
     assert len(calls) == 1
@@ -159,7 +160,10 @@ def test_test_button_runs_connection_check_and_shows_result():
 
 
 if __name__ == '__main__':
+    print('Running bookmark save dialog check', flush=True)
     test_save_returns_edited_settings_and_keeps_empty_saved_password()
+    print('Running protocol switch dialog check', flush=True)
     test_protocol_switch_updates_default_port_and_option_controls()
+    print('Running connection test dialog check', flush=True)
     test_test_button_runs_connection_check_and_shows_result()
     print('Bookmark dialog checks passed')
