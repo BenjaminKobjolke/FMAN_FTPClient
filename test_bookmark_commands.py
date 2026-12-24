@@ -1,4 +1,5 @@
 """Focused checks for add, edit and shared bookmark command items."""
+import ast
 import importlib
 import os
 import sys
@@ -211,10 +212,26 @@ def check_edit_overwrite_confirmation():
     del bookmarks_data['ftp://other']
 
 
+def check_commands_are_exported():
+    """fman only registers commands found in the package's namespace."""
+    init_file = os.path.join(HERE, 'ftpclient', '__init__.py')
+    with open(init_file, encoding='utf-8') as stream:
+        tree = ast.parse(stream.read())
+    exported = {
+        alias.asname or alias.name for node in tree.body
+        if isinstance(node, ast.ImportFrom) for alias in node.names}
+    defined = {
+        name for name, value in vars(commands).items()
+        if isinstance(value, type)
+        and value.__module__ == commands.__name__}
+    assert defined <= exported, defined - exported
+
+
 check_shared_bookmark_items()
 check_add_defaults_and_overwrite()
 check_add_resolves_current_ftp_path()
 check_add_overwrite_confirmation()
 check_edit_loads_and_saves_old_alias()
 check_edit_overwrite_confirmation()
+check_commands_are_exported()
 print('FTP bookmark command checks passed')

@@ -9,6 +9,7 @@ from .commands import \
     CloseFtpConnections as CloseFtpConnections, \
     NavigateToOpenFtpConnection as NavigateToOpenFtpConnection, \
     CreateAndEditFtpFile as CreateAndEditFtpFile, \
+    EditFtpBookmark as EditFtpBookmark, \
     OpenFtpBookmark as OpenFtpBookmark, OpenFtpHistory as OpenFtpHistory, \
     OpenFtpLocation as OpenFtpLocation, \
     RemoveFtpBookmark as RemoveFtpBookmark, \
