@@ -34,6 +34,7 @@ sys.modules['ftpclient'] = package
 
 qt_widgets = importlib.import_module('PyQt5.QtWidgets')
 qt_core = importlib.import_module('PyQt5.QtCore')
+qt_test = importlib.import_module('PyQt5.QtTest')
 
 app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
 dialog_module = importlib.import_module('ftpclient.bookmark_dialog')
@@ -159,6 +160,30 @@ def test_test_button_runs_connection_check_and_shows_result():
     assert calls[0].host == 'host.example'
 
 
+def test_enter_in_a_field_saves():
+    original_test = dialog_module.test_connection
+    original_file_dialog = dialog_module.QFileDialog
+    dialog_module.test_connection = lambda _settings: 'Connected.'
+    dialog_module.QFileDialog = types.SimpleNamespace(
+        getOpenFileName=lambda *_args: ('', ''))
+
+    def press_enter(dialog):
+        name = _widget(dialog, 'bookmark_name', qt_widgets.QLineEdit)
+        name.setFocus()
+        qt_test.QTest.keyClick(name, qt_core.Qt.Key_Return)
+
+    try:
+        for protocol, port in (('ftp', 21), ('sftp', 22)):
+            initial = connection_test.ConnectionSettings(
+                protocol, 'host.example', port, '', '', '/', 'site', '',
+                True, options_module.ConnectionOptions())
+            assert _run_dialog(initial, False, press_enter) == initial, \
+                protocol
+    finally:
+        dialog_module.test_connection = original_test
+        dialog_module.QFileDialog = original_file_dialog
+
+
 if __name__ == '__main__':
     print('Running bookmark save dialog check', flush=True)
     test_save_returns_edited_settings_and_keeps_empty_saved_password()
@@ -166,4 +191,6 @@ if __name__ == '__main__':
     test_protocol_switch_updates_default_port_and_option_controls()
     print('Running connection test dialog check', flush=True)
     test_test_button_runs_connection_check_and_shows_result()
+    print('Running Enter key dialog check', flush=True)
+    test_enter_in_a_field_saves()
     print('Bookmark dialog checks passed')

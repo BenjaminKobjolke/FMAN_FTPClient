@@ -128,6 +128,7 @@ class _BookmarkDialog(QDialog):
         self.save_button = QPushButton(SAVE_LABEL)
         self.save_button.setObjectName('bookmark_save_button')
         self.save_button.clicked.connect(self._save)
+        self.save_button.setDefault(True)
         cancel_button = QPushButton(CANCEL_LABEL)
         cancel_button.clicked.connect(self.reject)
         buttons = QHBoxLayout()
