@@ -184,9 +184,37 @@ def check_edit_loads_and_saves_old_alias():
     quicksearch_selection[0] = None
 
 
+def check_edit_overwrite_confirmation():
+    bookmarks_data['ftp://other'] = ('ftp://bob@other.example', '/')
+    quicksearch_selection[0] = 'ftp://alias'
+    command = commands.EditFtpBookmark()
+    command.pane = Pane('C:/local')
+    alerts.clear()
+    saved_connections.clear()
+
+    dialog_result[0] = settings(name='alias')
+    command()
+    assert not alerts
+    assert saved_connections == [(dialog_result[0], 'ftp://alias')]
+
+    saved_connections.clear()
+    dialog_result[0] = settings(name='other')
+    alert_results[:] = [fman.NO]
+    command()
+    assert 'already exists' in alerts[-1][0]
+    assert not saved_connections
+
+    alert_results[:] = [fman.YES]
+    command()
+    assert saved_connections == [(dialog_result[0], 'ftp://alias')]
+    quicksearch_selection[0] = None
+    del bookmarks_data['ftp://other']
+
+
 check_shared_bookmark_items()
 check_add_defaults_and_overwrite()
 check_add_resolves_current_ftp_path()
 check_add_overwrite_confirmation()
 check_edit_loads_and_saves_old_alias()
+check_edit_overwrite_confirmation()
 print('FTP bookmark command checks passed')

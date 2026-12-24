@@ -31,6 +31,17 @@ def _bookmark_items(query):
     yield from matching_items(sorted(bookmarks.keys()), query.lower())
 
 
+def _may_save_as(alias):
+    """Ask before replacing another bookmark that already has this alias."""
+    if alias not in load_json(BOOKMARKS_FILE, default={}):
+        return True
+    return show_alert(
+        OVERWRITE_BOOKMARK_MESSAGE,
+        buttons=YES | NO,
+        default_button=NO,
+    ) == YES
+
+
 class OpenFtpBookmark(DirectoryPaneCommand):
     def __call__(self):
         result = show_quicksearch(_bookmark_items)
@@ -47,19 +58,8 @@ class AddFtpBookmark(DirectoryPaneCommand):
 
         initial = self._initial_settings(self.pane.get_path())
         result = show_bookmark_dialog(initial, NEW_BOOKMARK_TITLE, False)
-        if result is None:
-            return
-
-        bookmarks = load_json(BOOKMARKS_FILE, default={})
-        if result.alias() in bookmarks:
-            choice = show_alert(
-                OVERWRITE_BOOKMARK_MESSAGE,
-                buttons=YES | NO,
-                default_button=NO,
-            )
-            if choice != YES:
-                return
-        save_connection(result, None)
+        if result is not None and _may_save_as(result.alias()):
+            save_connection(result, None)
 
     @staticmethod
     def _initial_settings(path):
@@ -111,7 +111,10 @@ class EditFtpBookmark(DirectoryPaneCommand):
         settings = settings_from_bookmark(old_alias)
         updated = show_bookmark_dialog(
             settings, EDIT_BOOKMARK_TITLE, has_stored_password(settings))
-        if updated is not None:
+        if updated is None:
+            return
+        new_alias = updated.alias()
+        if new_alias == old_alias or _may_save_as(new_alias):
             save_connection(updated, old_alias)
 
 
