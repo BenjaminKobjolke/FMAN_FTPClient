@@ -137,6 +137,8 @@ def install_stubs(state: DriverState) -> None:
     fman.load_json = load_json
     fman.save_json = save_json
     fman.show_alert = lambda message, **kwargs: print('alert: ' + message)
+    fman.show_file_open_dialog = lambda *args, **kwargs: ''
+    fman.url.as_human_readable = lambda url: url
     fman.DirectoryPaneCommand = type('DirectoryPaneCommand', (), {})
     fman.QuicksearchItem = type(
         'QuicksearchItem', (),

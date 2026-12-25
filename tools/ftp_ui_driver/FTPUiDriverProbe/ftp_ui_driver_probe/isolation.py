@@ -61,5 +61,5 @@ def install_isolation(session_root: str, modules: Mapping[str, object]) -> None:
         return original_connect(client, *args, **kwargs)
 
     ssh_client.connect = connect_without_user_keys
-    for source in ('winscp', 'filezilla', 'nppftp'):
-        setattr(account_readers, 'is_%s_available' % source, lambda: False)
+    for source in ('winscp', 'filezilla', 'nppftp', 'deploy_tool'):
+        setattr(account_readers, 'is_%s_available' % source, lambda *_args: False)

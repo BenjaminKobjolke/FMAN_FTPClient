@@ -50,3 +50,8 @@ NPP_SECURITY_FTPS = 1
 NPP_SECURITY_FTPES = 2
 NPP_SECURITY_SFTP = 3
 NPP_DEFAULT_KEY = b"NppFTP00"
+
+# Deploy tool, relative to its folder
+DEPLOY_TOOL_PHP = r"php\php.exe"
+DEPLOY_TOOL_EXPORT = "export_ftp.php"
+DEPLOY_TOOL_TIMEOUT_SECS = 30

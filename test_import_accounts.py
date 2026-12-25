@@ -1,7 +1,9 @@
 """Focused import checks with fake fman and reader APIs."""
 import importlib
 import os
+from pathlib import Path
 import sys
+import tempfile
 import types
 
 
@@ -10,8 +12,11 @@ bookmarks = {
     'ftp://Folder - site': ['ftp://other@other.example:21', '/old'],
     'ftp://known-duplicate': ['ftp://eve@existing.example:21', '/old'],
 }
+settings = {}
 alerts = []
 passwords = []
+dialogs = []
+dialog_results = []
 
 
 class DirectoryPaneCommand:
@@ -28,7 +33,8 @@ fman = types.ModuleType('fman')
 fman.__path__ = []
 fman.DirectoryPaneCommand = DirectoryPaneCommand
 fman.QuicksearchItem = QuicksearchItem
-fman.load_json = lambda name, default=None, **kwargs: bookmarks
+fman.load_json = lambda name, default=None, **kwargs: \
+    settings if name == 'FTP Settings.json' else bookmarks
 
 
 def save_json(*args, **kwargs):
@@ -51,8 +57,17 @@ def choose_item(callback):
     return (0, selected)
 
 
+def show_file_open_dialog(caption, dir_path, filter_text=''):
+    dialogs.append((dir_path, filter_text))
+    return dialog_results.pop(0)
+
+
 fman.show_quicksearch = choose_item
-sys.modules['fman'] = fman
+fman.show_file_open_dialog = show_file_open_dialog
+fman.url = types.ModuleType('fman.url')
+fman.url.as_human_readable = lambda url: \
+    url[len('file://'):].replace('/', os.sep) if url.startswith('file://') else url
+sys.modules.update({'fman': fman, 'fman.url': fman.url})
 package = types.ModuleType('ftpclient')
 package.__path__ = [os.path.join(HERE, 'ftpclient')]
 sys.modules['ftpclient'] = package
@@ -132,4 +147,121 @@ selections.append('WinSCP')
 command()
 assert bookmarks == before_error
 assert 'bad XML' in alerts[-1]
+
+
+class FakePane:
+    def __init__(self, path, file_under_cursor=None):
+        self.path = path
+        self.file_under_cursor = file_under_cursor
+
+    def get_path(self):
+        return self.path
+
+    def get_file_under_cursor(self):
+        return self.file_under_cursor
+
+
+def file_url(path):
+    return 'file://' + path.as_posix()
+
+
+def run_deploy_import(pane, *choices):
+    reads.clear()
+    dialogs.clear()
+    alerts.clear()
+    selections[:] = ['Deploy tool config', *choices]
+    command.pane = pane
+    command()
+
+
+deploy_accounts = [
+    Account('live', 'deploy.example', 'frank', 'deploy-pass', 21, 'ftp',
+            remote_dir='/first'),
+    Account('live-assets', 'deploy.example', 'frank', 'deploy-pass', 21, 'ftp',
+            remote_dir='/second'),
+]
+reads = []
+
+
+def read_deploy_tool(tool_path, config_path):
+    reads.append((tool_path, config_path))
+    return deploy_accounts
+
+
+reader.read_deploy_tool = read_deploy_tool
+
+with tempfile.TemporaryDirectory(prefix='ftp-import-test-') as temp_dir:
+    tool = Path(temp_dir, 'deploy tool')
+    configs = Path(temp_dir, 'configs')
+    folder = configs / 'folder.php'
+    tool.mkdir()
+    folder.mkdir(parents=True)
+    config = configs / 'config_live.PHP'
+    example = configs / 'config_live.php.example'
+    config.touch()
+    example.touch()
+
+    # The setting must name a folder that contains the export script.
+    settings['deploy_tool_path'] = str(tool)
+    assert 'deploytool' not in command._available_sources()
+    (tool / 'export_ftp.php').touch()
+    assert command._available_sources()['deploytool'] == 'Deploy tool config'
+    for value in (None, '', '  ', 5, [str(tool)]):
+        settings['deploy_tool_path'] = value
+        assert 'deploytool' not in command._available_sources(), value
+    del settings['deploy_tool_path']
+    assert 'deploytool' not in command._available_sources()
+    # Settings that are not a JSON object must not break the other sources.
+    valid_settings = settings
+    for settings in ([], None, 'text'):
+        assert list(command._available_sources()) == ['winscp'], settings
+    settings = valid_settings
+    settings['deploy_tool_path'] = str(tool)
+
+    # Every cursor position without a local .php file opens the dialog.
+    # Canceling it reads nothing, shows nothing and saves nothing.
+    before_cancel = dict(bookmarks)
+    local_folder = str(configs)
+    for pane, start_folder in (
+        (FakePane(file_url(configs), file_url(example)), local_folder),
+        (FakePane(file_url(configs), file_url(folder)), local_folder),
+        (FakePane(file_url(configs)), local_folder),
+        (FakePane('ftp://host.example/www',
+                  'ftp://host.example/www/config.php'), ''),
+    ):
+        dialog_results.append('')
+        run_deploy_import(pane)
+        assert [str(path) for path, _ in dialogs] == [start_folder], dialogs
+        assert '*.php' in dialogs[0][1]
+        assert reads == [] and alerts == []
+        assert bookmarks == before_cancel
+
+    # A reader error is shown and leaves the bookmarks unchanged.
+    def fail_to_read(tool_path, config_path):
+        raise RuntimeError('invalid config')
+
+    reader.read_deploy_tool = fail_to_read
+    run_deploy_import(FakePane(file_url(configs), file_url(config)))
+    assert alerts == [
+        'Could not read Deploy tool config accounts: invalid config']
+    assert bookmarks == before_cancel
+    reader.read_deploy_tool = read_deploy_tool
+
+    # The config under the cursor is read without a dialog. The second entry
+    # has the same login, so only the first folder is kept.
+    run_deploy_import(
+        FakePane(file_url(configs), file_url(config)), 'Import all (2)')
+    assert reads == [(tool, config)]
+    assert dialogs == []
+    assert bookmarks['ftp://live'] == [
+        'ftp://frank@deploy.example:21', '/first']
+    assert 'ftp://live-assets' not in bookmarks
+    assert 'Imported 1 account(s). Skipped 1 duplicate(s)' in alerts[-1]
+
+    # A file picked in the dialog is read as well; its login exists by now.
+    dialog_results.append(config.as_posix())
+    run_deploy_import(FakePane(file_url(configs)), 'Import all (2)')
+    assert reads == [(tool, config)]
+    assert 'Imported 0 account(s). Skipped 2 duplicate(s)' in alerts[-1]
+
 print('FTP account import checks passed')

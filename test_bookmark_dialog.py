@@ -18,7 +18,10 @@ fman.load_json = lambda name, default=None, **kwargs: default
 fman.save_json = lambda *args, **kwargs: None
 fman.show_alert = lambda *args, **kwargs: None
 fman.show_quicksearch = lambda *args, **kwargs: None
-sys.modules['fman'] = fman
+fman.show_file_open_dialog = lambda *args, **kwargs: ''
+fman.url = types.ModuleType('fman.url')
+fman.url.as_human_readable = lambda url: url
+sys.modules.update({'fman': fman, 'fman.url': fman.url})
 
 for name in ('fman.impl', 'fman.impl.util', 'fman.impl.util.qt'):
     package = types.ModuleType(name)

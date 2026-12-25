@@ -200,9 +200,11 @@ def run_import_accounts(fixture: str, state: DriverState) -> None:
     fake_reader.is_winscp_available = lambda: True
     fake_reader.is_filezilla_available = lambda: False
     fake_reader.is_nppftp_available = lambda: False
+    fake_reader.is_deploy_tool_available = lambda tool_path: False
     fake_reader.read_winscp = lambda: accounts
     fake_reader.read_filezilla = lambda: []
     fake_reader.read_nppftp = lambda: []
+    fake_reader.read_deploy_tool = lambda tool_path, config_path: []
     sys.modules['ftp_account_readers'] = fake_reader
 
     import fman

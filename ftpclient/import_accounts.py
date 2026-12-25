@@ -1,9 +1,15 @@
-"""Import saved sites from WinSCP, FileZilla, and NppFTP as FTP bookmarks."""
+"""Import saved sites from other FTP tools as FTP bookmarks."""
 import os
+from pathlib import Path
 import sys
+from typing import Optional
 from urllib.parse import quote
 
-from fman import DirectoryPaneCommand, QuicksearchItem, show_alert, show_quicksearch
+from fman import (
+    DirectoryPaneCommand, QuicksearchItem, load_json, show_alert,
+    show_file_open_dialog, show_quicksearch,
+)
+from fman.url import as_human_readable
 
 try:
     import ftp_account_readers
@@ -17,12 +23,18 @@ from .bookmarks import bookmark_targets, save_bookmark
 from .ftp_session import format_base_url
 
 
+DEPLOY_TOOL_SOURCE = 'deploytool'
 SOURCE_LABELS = {
     'winscp': 'WinSCP',
     'filezilla': 'FileZilla',
     'nppftp': 'NppFTP',
+    DEPLOY_TOOL_SOURCE: 'Deploy tool config',
 }
 SUPPORTED_SCHEMES = ('ftp', 'ftps', 'sftp')
+LOCAL_SCHEME = 'file://'
+DEPLOY_CONFIG_SUFFIX = '.php'
+DEPLOY_CONFIG_CAPTION = 'Choose a deploy tool config'
+DEPLOY_CONFIG_FILTER = 'Deploy tool configs (*.php)'
 NO_SOURCES_MESSAGE = 'No supported FTP account sources are available.'
 PASSWORDS_NOT_STORED_MESSAGE = \
     'Passwords were not stored because Windows Credential Manager is unavailable.'
@@ -50,8 +62,14 @@ class ImportFtpAccounts(DirectoryPaneCommand):
         if source is None:
             return
 
+        config_path = None
+        if source == DEPLOY_TOOL_SOURCE:
+            config_path = self._deploy_config_path()
+            if config_path is None:
+                return
+
         try:
-            accounts = self._read_source(source)
+            accounts = self._read_source(source, config_path)
         except Exception as error:
             show_alert('Could not read %s accounts: %s' % (
                 sources[source], error))
@@ -81,7 +99,27 @@ class ImportFtpAccounts(DirectoryPaneCommand):
             ('filezilla', ftp_account_readers.is_filezilla_available),
             ('nppftp', ftp_account_readers.is_nppftp_available),
         )
-        return {key: SOURCE_LABELS[key] for key, check in availability if check()}
+        sources = {key: SOURCE_LABELS[key]
+                   for key, check in availability if check()}
+        tool_path = _deploy_tool_path()
+        if tool_path and ftp_account_readers.is_deploy_tool_available(tool_path):
+            sources[DEPLOY_TOOL_SOURCE] = SOURCE_LABELS[DEPLOY_TOOL_SOURCE]
+        return sources
+
+    def _deploy_config_path(self) -> Optional[Path]:
+        """Return the config under the cursor or a picked one; None if canceled."""
+        url = self.pane.get_file_under_cursor()
+        if url and url.startswith(LOCAL_SCHEME) and \
+                url.lower().endswith(DEPLOY_CONFIG_SUFFIX):
+            path = Path(as_human_readable(url))
+            if path.is_file():
+                return path
+        folder = self.pane.get_path()
+        chosen = show_file_open_dialog(
+            DEPLOY_CONFIG_CAPTION,
+            as_human_readable(folder) if folder.startswith(LOCAL_SCHEME) else '',
+            DEPLOY_CONFIG_FILTER)
+        return Path(chosen) if chosen else None
 
     @staticmethod
     def _source_items(sources, query):
@@ -91,7 +129,10 @@ class ImportFtpAccounts(DirectoryPaneCommand):
                 yield QuicksearchItem(label)
 
     @staticmethod
-    def _read_source(source):
+    def _read_source(source, config_path):
+        if source == DEPLOY_TOOL_SOURCE:
+            return ftp_account_readers.read_deploy_tool(
+                _deploy_tool_path(), config_path)
         readers = {
             'winscp': ftp_account_readers.read_winscp,
             'filezilla': ftp_account_readers.read_filezilla,
@@ -148,6 +189,15 @@ class ImportFtpAccounts(DirectoryPaneCommand):
         if sys.platform != 'win32':
             summary += '\n\n' + PASSWORDS_NOT_STORED_MESSAGE
         show_alert(summary)
+
+
+def _deploy_tool_path() -> Optional[Path]:
+    """Return the deploy tool folder from `FTP Settings.json`, if one is set."""
+    settings = load_json('FTP Settings.json', default={})
+    if not isinstance(settings, dict):
+        return None
+    value = settings.get('deploy_tool_path')
+    return Path(value) if isinstance(value, str) and value.strip() else None
 
 
 def _alias_name(account) -> str:

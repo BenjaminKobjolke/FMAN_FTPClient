@@ -127,6 +127,7 @@ def _test_probe_isolation() -> None:
         is_winscp_available=lambda: True,
         is_filezilla_available=lambda: True,
         is_nppftp_available=lambda: True,
+        is_deploy_tool_available=lambda _tool_path: True,
     )
 
     with tempfile.TemporaryDirectory(prefix='ftp-ui-isolation-test-') as root:
@@ -153,6 +154,7 @@ def _test_probe_isolation() -> None:
         assert readers.is_winscp_available() is False
         assert readers.is_filezilla_available() is False
         assert readers.is_nppftp_available() is False
+        assert readers.is_deploy_tool_available(Path(root)) is False
 
 
 def _test_batch_launcher_errors() -> None:
