@@ -10,7 +10,7 @@ A [fman++](https://fman.io/) FTP and SFTP client. FTP support uses the powerful 
 - **Open ftp location** (`open_ftp_location`): Connect to an FTP, FTPS or SFTP server using its URL.
 - **Add ftp bookmark** (`add_ftp_bookmark`): Open a connection form to save an FTP, FTPS or SFTP bookmark, with a connection test and optional saved password.
 - **Edit ftp bookmark** (`edit_ftp_bookmark`): Open the same connection form for a saved bookmark, including its connection options and web URL.
-- **Import FTP accounts** (`import_ftp_accounts`): Import saved sites from WinSCP, FileZilla or NppFTP as FTP/SFTP bookmarks.
+- **Import FTP accounts** (`import_ftp_accounts`): Import saved sites from WinSCP, FileZilla, NppFTP or a [deploy tool config](#importing-from-a-deploy-tool-config) as FTP/SFTP bookmarks.
 - **Open ftp bookmark** (`open_ftp_bookmark`): Open a bookmarked FTP/SFTP URL.
 - **Remove ftp bookmark** (`remove_ftp_bookmark`): Remove a bookmarked URL.
 - **Open ftp history** (`open_ftp_history`): Open a previous URL.
@@ -40,6 +40,20 @@ Use one of these URL formats:
 ftp[s]://[user[:password]@]ftp.host[:port][/path/to/dir]
 sftp://[user[:password]@]sftp.host[:port][/path/to/dir]
 ```
+
+### Importing from a deploy tool config
+
+**Import FTP accounts** offers `Deploy tool config` when `deploy_tool_path` in `FTP Settings.json` names the deploy tool's folder, the one that contains `export_ftp.php`. Use the full path, and edit the file while fman is closed:
+
+```json
+{
+    "deploy_tool_path": "C:\\tools\\deploy-tool"
+}
+```
+
+The `.php` config under the cursor is imported; otherwise a file dialog opens in the current folder. Each login becomes one bookmark, and a login that already has a bookmark is skipped.
+
+**The deploy tool executes the selected PHP file, so only import configs you trust.** Private key files are not exported; set them afterwards with **Edit ftp bookmark**.
 
 ### Transfer queue files
 
@@ -85,7 +99,7 @@ This plugin includes several optimizations for better remote file access perform
 ## Saved passwords and host keys
 
 - SSH keys and Pageant/SSH agent logins are tried automatically, without asking for a password.
-- FTP and SFTP connections read saved passwords from Windows Credential Manager. Passwords imported from WinSCP, FileZilla and NppFTP are saved there, so imported FTP sites connect without asking for a password. The bookmark dialog can save a password there too; bookmark URLs contain no password. A password included in a connection URL is used for that connection and is not saved. Avoid putting passwords in URLs because URLs can expose them as plain text.
+- FTP and SFTP connections read saved passwords from Windows Credential Manager. Passwords imported from WinSCP, FileZilla, NppFTP and deploy tool configs are saved there, so imported FTP sites connect without asking for a password. The bookmark dialog can save a password there too; bookmark URLs contain no password. A password included in a connection URL is used for that connection and is not saved. Avoid putting passwords in URLs because URLs can expose them as plain text.
 - Per-server passive mode, connection timeout and SFTP private-key file are saved in `FTP Connection Options.json`, keyed by the password-free server address. Servers without an entry use the default passive mode and timeout and automatic SSH key discovery.
 - Server keys are checked against `~/.ssh/known_hosts`. The first connection shows the server's SHA256 fingerprint and asks whether to trust it. Accepting appends the key to `known_hosts`; a changed key is rejected until that file is corrected.
 - `~/.ssh/config` aliases and `IdentityFile` entries are not read. Paramiko searches the standard `~/.ssh/id_*` keys and uses available SSH agents.
